@@ -1,178 +1,63 @@
-name: package-dualboot
-# Adapted from UniXNU/UniXNU-sheng .github/workflows/package.yml
-# (2026-12-23 main, commit 7ef60815836d540da312697b89712956094d2a77) with a
-# user-selected macOS unixnu partition size and DualBooter combined images.
-# macos_partition_gib must be an integer >= 64 GiB; default is 128 GiB.
-
-# scripts/package.sh of this repository on a macOS runner, with UniXNU, NativeMetal
-# and uefi-sheng checkouts beside it. Works zero-config on forks: uses public default
-# platform seed 00000001 (with aks-data-identity=2 generating a unique per-device AKS
-# identity on first boot) and default account unixnu/password when secrets are unset.
-
+name: Build sheng 8GB dual-boot components
 on:
   workflow_dispatch:
-    inputs:
-      os:
-        description: "OS profile of the images"
-        type: choice
-        options: ["macos", "27", "26", "17"]
-        default: "macos"
-      page_size:
-        description: "CPU page size (16k/4k hybrid default for macos/27; 4k optional or required for 26/17)"
-        type: choice
-        options: ["16k", "4k"]
-        default: "16k"
-      ram:
-        description: "UEFI RAM memory-map target (all builds boot-8gb.img, boot-12gb.img and boot-16gb.img)"
-        type: choice
-        options: ["all", "8gb", "12gb", "16gb"]
-        default: "all"
-      unixnu_ref:
-        description: "UniXNU core ref (empty: match this branch if it exists on UniXNU/UniXNU, else main)"
-        type: string
-        default: ""
-      init_data:
-        description: "Create a NEW installation seed if no saved seed exists (macos / iPadOS 27)"
-        type: boolean
-        default: true
-      data_size_gib:
-        description: "Optional Data seed size in GiB (empty: derived as macOS partition size minus 20 GiB)"
-        type: string
-        default: ""
-      macos_partition_gib:
-        description: "REQUIRED: GPT partition size in GiB reserved for macOS 'unixnu' (integer >= 64; default 128; must match the partition created on the device)"
-        required: true
-        type: string
-        default: "128"
-      unique_chip_id:
-        description: "Optional 8-hex-digit platform seed (empty: secret UNIXNU_UNIQUE_CHIP_ID, else default 00000001)"
-        type: string
-        default: ""
-      data_seed_url:
-        description: "Optional original data.dbr URL for an existing installation; otherwise use the saved cache"
-        type: string
-        default: ""
-      data_seed_sha256:
-        description: "Required SHA-256 when data_seed_url is supplied"
-        type: string
-        default: ""
-
 permissions:
   contents: read
-
-concurrency:
-  group: package-${{ github.ref }}-${{ inputs.os }}-${{ inputs.page_size }}
-  cancel-in-progress: true
-
 jobs:
   package:
     runs-on: macos-26
-    timeout-minutes: 360
+    timeout-minutes: 240
     env:
       HOMEBREW_NO_AUTO_UPDATE: 1
+      RECIPIENT: 'age1pq1ajzv6xk8e9h5j4xg8jx3p5pmfpqxlfuh475vwhdzw58lmszafeq4g96q4gh3fwq7tgllqzzjrrvffkmpvljqsv0aurqvc6fl3ee8rlnhn0mzw2zcn2v0jj4t8umcdr8ccfr2x0arr0xda95dq5crgaecgqxw9zczssnwvyqcrtq22jf9qxqx8nrl6shy8gcaxqukax6jerazz2c0rj8ft92thr36zjdvphfwvpxlvyspufq5u6dhupyypdt6yw5rxwdkdnxpejktedy32c8k5gg9rf09pfmelpc2l4ypqj7jwfp25vd08u2m95ypcgnmfx864qv66hz5rk9ct8mj6xtm89sazhmcxjs6w7ptpk6jxe5mx34p30rs2jsu8q309d5gq7dc8eafrr5s4fzvlfk0plryzu6zh90qtpcvd8rk6smeu0qpcnyp94ac3v6hj4fnhfycwlky0tlm908zd8catppu38pwe6wq6trkd52l32fvt3fvljpvxmwxwtgu95v7vlmyuwd5mrrjd4mm4pg4j0n53w3q5jnwszgs5372cy06vlftxhuaqam8ks7ws9535uehptc7w9xwd9mucs7tr74p5n65wfseqfk5vqeyjymr6rptefurrhm8qpduv9xm4lpc77rvd40eswndxstd30ykccsa5nqth38fwfam92e4nfwwtzwpxemqdxx9c38pc7wtkcehafsrpuun6x6kca8csd9h2trgg4v9cvnfr5gjypqyxstmcgmag9wqg5umz27k5mfh4ydapz2ut9vs4avr40f3snujc2yzxgdtp7kr8rpcxvttyxeszd3g9w537j2qwjq2vfmjscl2hx2n2yrf5hrxpu3t8shec8dj29hfw5ld9ewr7kcp3694e4ts004d8fs72vmeugyv3nuk9hy4jv4h4swmryc9x2rmrt3x5uvrwy8q4xy895wqu6q25x8tjjfn0ytazp3y8ctz59j4vx9sr43wgd8a48xsh4kfngwqgjfpp2ecrfvkv5q06zttyp68we6ev890vpeshgg5z2evnspq56uhc5dnh94ahxt6z9g0wxumyshgy8fkwdgryulrzx93usardy0jy37lk8agkz5ka7uex4f3s8xe43k2yhzdyd4jv2wrjpdkxq2rghkxqyk3vakx5zpfpjsfy3tz5x27qlwg578jf2q2ktk85r0xshtxfdtv4w6pj7x8vzv28jl9yea2q6cvup6c9j2vuj6x06agzl54sdynx7jc83rz086t9a72xdk2v4ldlyx4te2f8scqdzgexfar82qwj6mtg44za8xgehlmk5alqkhmkcl9kfkvhq6xyq5q03ce3tr6epjml3mrcltj02g3rqg5svywvugthscnvtzruccjghkptj7sddd3p9ap84rgzhqux9jkt83z4z67yfp6z444al0vjhcurjp8r93epl90c3tpgp6e3npk9sxcm22ca2zjc04404sjsydjcm4wysxhtc9qf05pge6enzjqxlkv688l0ctcla9qxyrgw5dsnrhh2syj0qg42dj3cr3t5kfr2zknx46fpkdh8srhex2c930ahrfgn2mnhdexeepfu0mj0crwgang5w88evj08a5emzt5xvpmnf6jw7zkfzxgf2sthtg4twufnqyn2lzl67n95fdsyc5c5lg45tvdy2s3pkaxynw9ezqkfghryqmf79yh8ydtmg9x0hfsg2jjtwhgjqzgp2zdp3kpy7yk2987g3fp8sz69e3h9dsmvgqjeytzcx5cv63nefgk9t6y9krvwp93kqu85fpc9pjjwefvhgjynquajel5ulzgf2u7tj4avqxk0zavwy04t2mslgd7xt0zk9edwd9329mnecvugazvw6jr54dqd2vq8fxk0ttvkt6kd5jwkdfvrkef0shpfeny2qvztshtswnp'
     steps:
-      - name: resolve refs and build paths
-        id: refs
-        env:
-          INPUT_UNIXNU_REF: ${{ inputs.unixnu_ref }}
-          BRANCH_NAME: ${{ github.ref_name }}
-          OS_INPUT: ${{ inputs.os }}
-          PAGE_INPUT: ${{ inputs.page_size }}
-        run: |
-          resolve_ref() {
-            local repo="$1"
-            local override="$2"
-            if [ -n "$override" ]; then
-              echo "$override"
-              return
-            fi
-            if [ -n "$BRANCH_NAME" ] && git ls-remote --exit-code --heads "https://github.com/$repo.git" "$BRANCH_NAME" >/dev/null 2>&1; then
-              echo "$BRANCH_NAME"
-            else
-              echo "main"
-            fi
-          }
-          UNIXNU_REF=$(resolve_ref "UniXNU/UniXNU" "$INPUT_UNIXNU_REF")
-          NATIVEMETAL_REF=$(resolve_ref "UniXNU/NativeMetal" "")
-          EFFECTIVE_PAGE="$PAGE_INPUT"
-          case "$OS_INPUT" in
-            macos)
-              OS_DIR="macos-27.3-26C5035r"
-              CFG_DIR=$([ "$EFFECTIVE_PAGE" = "4k" ] && echo "sheng_macos_4k" || echo "sheng_macos")
-              USES_SEED="true"
-              ;;
-            27)
-              OS_DIR="ipados-27.0.1-24A446"
-              CFG_DIR=$([ "$EFFECTIVE_PAGE" = "4k" ] && echo "sheng_ipados27_4k" || echo "sheng_ipados27")
-              USES_SEED="true"
-              ;;
-            26)
-              OS_DIR="ipados-26.2-23F84"
-              CFG_DIR="sheng_ipados26"
-              EFFECTIVE_PAGE="4k"
-              USES_SEED="false"
-              ;;
-            17)
-              OS_DIR="ipados-17.0-21A5248v"
-              CFG_DIR="sheng"
-              EFFECTIVE_PAGE="4k"
-              USES_SEED="false"
-              ;;
-          esac
-          {
-            echo "unixnu_ref=$UNIXNU_REF"
-            echo "nativemetal_ref=$NATIVEMETAL_REF"
-            echo "os_dir=$OS_DIR"
-            echo "cfg_dir=$CFG_DIR"
-            echo "effective_page=$EFFECTIVE_PAGE"
-            echo "uses_seed=$USES_SEED"
-            echo "work_dir=UniXNU/out/sheng/$OS_DIR/$CFG_DIR"
-          } >> "$GITHUB_OUTPUT"
-
-      - uses: actions/checkout@v4
-      - name: Check out latest UniXNU-sheng
-        uses: actions/checkout@v4
+      - name: Retrieve lihaoyun6/Sheng-XNU-DualBooter
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          repository: lihaoyun6/Sheng-XNU-DualBooter
+          ref: a41bf057318caa764bdf21229bc4e3ac4f79574f
+          path: selector
+          submodules: false
+          persist-credentials: false
+      - name: Retrieve UniXNU/UniXNU-sheng
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           repository: UniXNU/UniXNU-sheng
-          ref: main
+          ref: 4cc1f37b9bced1ab70f0079b0ad212f45c7523c2
           path: device
           submodules: recursive
-      - uses: actions/checkout@v4
+          persist-credentials: false
+      - name: Retrieve UniXNU/UniXNU
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           repository: UniXNU/UniXNU
-          ref: ${{ steps.refs.outputs.unixnu_ref }}
+          ref: e839161d2405ef2fcb4bea26ba72e6203aabc1bf
           path: UniXNU
           submodules: recursive
-      - uses: actions/checkout@v4
+          persist-credentials: false
+      - name: Retrieve UniXNU/NativeMetal
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           repository: UniXNU/NativeMetal
-          ref: ${{ steps.refs.outputs.nativemetal_ref }}
+          ref: 6e484f522ef620d1fa93a58a32f3f27ea054b43e
           path: NativeMetal
-      - uses: actions/checkout@v4
+          submodules: false
+          persist-credentials: false
+      - name: Retrieve UniXNU/uefi-sheng
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           repository: UniXNU/uefi-sheng
           ref: f8cd5789f33614fabee0901fbb512b050efbaa58
           path: uefi-sheng
           submodules: false
+          persist-credentials: false
 
-      - name: patch UniXNU-sheng for unixnu partition
-        id: dualpatches
-        env:
-          MACOS_PARTITION_GIB: ${{ inputs.macos_partition_gib }}
-          INPUT_DATA_GIB: ${{ inputs.data_size_gib }}
+      - name: Prepare only the separate unixnu storage target
         run: |
-          if ! [[ "$MACOS_PARTITION_GIB" =~ ^[0-9]+$ ]] || [ "$MACOS_PARTITION_GIB" -lt 64 ]; then
-            echo "::error::macos_partition_gib must be an integer >= 64 GiB, got '$MACOS_PARTITION_GIB'" >&2
-            exit 1
-          fi
-          args=(device --partition-gib "$MACOS_PARTITION_GIB" \
-                --report "$RUNNER_TEMP/unixnu-patch.json" \
-                --github-output "$GITHUB_OUTPUT")
-          if [ -n "$INPUT_DATA_GIB" ]; then
-            args+=(--data-gib "$INPUT_DATA_GIB")
-          fi
-          python3 tools/patch_unixnu_sheng.py "${args[@]}"
-
+          set -euo pipefail
+          python3 selector/tools/patch_unixnu_sheng.py device --partition-gib 128 --data-gib 104 --report "$RUNNER_TEMP/layout.json"
+          grep -F 'wanted[] = "unixnu";' device/drivers/ShengUfs/RootLayout.h
+          test -z "$(grep -F 'wanted[] = "userdata";' device/drivers/ShengUfs/RootLayout.h || true)"
       - name: select Xcode
         run: |
           XCODE_DEV=""
@@ -193,7 +78,7 @@ jobs:
 
       - name: tools
         run: |
-          brew install dtc llvm lld cmake mtools ninja bison pkgconf rustup blacktop/tap/ipsw unifdef zstd openssl@3 glslang
+          brew install age dtc llvm lld cmake mtools ninja bison pkgconf rustup blacktop/tap/ipsw unifdef zstd openssl@3 glslang
           LLVM_PREFIX=$(brew --prefix llvm)
           LLD_PREFIX=$(brew --prefix lld)
           BISON_PREFIX=$(brew --prefix bison)
@@ -237,160 +122,43 @@ jobs:
           done
           [ "$ok" = 1 ]
 
-      - name: platform seed
-        id: seed-key
-        env:
-          INPUT_SEED: ${{ inputs.unique_chip_id }}
-          SECRET_SEED: ${{ secrets.UNIXNU_UNIQUE_CHIP_ID }}
-          INPUT_DATA_GIB: ${{ steps.dualpatches.outputs.data_gib }}
-        run: |
-          SEED="${INPUT_SEED:-${SECRET_SEED:-00000001}}"
-          if ! [[ "$SEED" =~ ^[0-9a-fA-F]{8}$ ]]; then
-            echo "unique_chip_id / UNIXNU_UNIQUE_CHIP_ID must be 8 hex digits, got '$SEED'" >&2
-            exit 1
-          fi
-          if [ -n "$INPUT_DATA_GIB" ] && ! [[ "$INPUT_DATA_GIB" =~ ^[1-9][0-9]*$ ]]; then
-            echo "data_size_gib must be a positive integer GiB, got '$INPUT_DATA_GIB'" >&2
-            exit 1
-          fi
-          if [ -z "$INPUT_SEED" ] && [ -z "$SECRET_SEED" ]; then
-            echo "::notice::Using public default platform seed 00000001 (aks-data-identity=2 generates a unique AKS identity per device on first boot)."
-          fi
-          python3 - "$SEED" <<'PY'
-          import hashlib, os, sys
-          seed = sys.argv[1].lower()
-          with open(os.environ['GITHUB_OUTPUT'], 'a') as out:
-              out.write('seed=' + seed + '\n')
-              out.write('key=data-seed-v3-' + hashlib.sha256(seed.encode()).hexdigest()[:16] + '\n')
-          PY
 
-      - uses: actions/cache@v4
-        if: inputs.os == '27'
-        with:
-          path: UniXNU/.cache/apple-auth-deps
-          key: apple-auth-deps-v0.1.3-mbedtls-3.6.2-${{ hashFiles('UniXNU/scripts/apple-auth-compat/anisetted/apple-auth-store-v1-md.patch') }}-${{ inputs.os }}
-
-      - uses: actions/cache/restore@v4
-        id: data-cache
-        if: steps.refs.outputs.uses_seed == 'true'
-        with:
-          path: |
-            ${{ steps.refs.outputs.work_dir }}/runtime/data.dbr
-            ${{ steps.refs.outputs.work_dir }}/runtime/inputs.json
-          key: ${{ steps.seed-key.outputs.key }}-${{ inputs.os }}-${{ steps.refs.outputs.effective_page }}-${{ steps.dualpatches.outputs.partition_gib }}gi-${{ steps.dualpatches.outputs.data_gib }}d
-
-      - name: prepare preserved Data seed
-        if: steps.refs.outputs.uses_seed == 'true'
-        env:
-          INIT_DATA: ${{ inputs.init_data }}
-          WORK_DIR: ${{ steps.refs.outputs.work_dir }}
-        run: |
-          python3 - <<'PY'
-          import hashlib, json, os, pathlib, urllib.request
-          inputs = json.loads(pathlib.Path(os.environ['GITHUB_EVENT_PATH']).read_text()).get('inputs', {})
-          path = pathlib.Path(os.environ['WORK_DIR']) / 'runtime/data.dbr'
-          url = (inputs.get('data_seed_url') or '').strip()
-          digest = (inputs.get('data_seed_sha256') or '').strip().lower()
-          if url:
-              print('::add-mask::' + url)
-              if not url.startswith('https://') or len(digest) != 64 or any(c not in '0123456789abcdef' for c in digest):
-                  raise SystemExit('A seed URL requires HTTPS and its SHA-256')
-              with urllib.request.urlopen(url, timeout=120) as source:
-                  data = source.read(64 * 1024 * 1024 + 1)
-              if len(data) > 64 * 1024 * 1024 or hashlib.sha256(data).hexdigest() != digest:
-                  raise SystemExit('Seed size or SHA-256 mismatch')
-              if path.exists() and path.read_bytes() != data:
-                  raise SystemExit('Saved seed differs; preserve and inspect it instead of replacing this installation')
-              path.parent.mkdir(parents=True, exist_ok=True)
-              path.write_bytes(data)
-          if not path.is_file() and os.environ['INIT_DATA'] != 'true':
-              raise SystemExit('No saved seed. Supply the ORIGINAL seed for an existing installation, or select init_data for a FIRST installation')
-          PY
-
-      - name: package
+      - name: Compile 8GB macOS target with unique installation settings
         working-directory: device
         env:
-          UNIXNU_UNIQUE_CHIP_ID: ${{ steps.seed-key.outputs.seed }}
-          UNIXNU_LAB_PASSWORD: ${{ secrets.UNIXNU_LAB_PASSWORD }}
-          UNIXNU_DATA_GIB: ${{ steps.dualpatches.outputs.data_gib }}
+          UNIXNU_DATA_GIB: '104'
           GITHUB_TOKEN: ${{ github.token }}
-          INIT_DATA: ${{ inputs.init_data }}
-          OS_PROFILE: ${{ inputs.os }}
-          PAGE_SIZE: ${{ steps.refs.outputs.effective_page }}
-          RAM_TARGET: ${{ inputs.ram }}
-          USES_SEED: ${{ steps.refs.outputs.uses_seed }}
         run: |
-          if [ -z "$UNIXNU_LAB_PASSWORD" ]; then
-            export UNIXNU_LAB_PASSWORD="password"
-            echo "::warning::UNIXNU_LAB_PASSWORD is not set; using public default password 'password' for user 'unixnu'. Change it after first login!"
-          fi
-          args=(
-            --os "$OS_PROFILE"
-            --page-size "$PAGE_SIZE"
-            --ram "$RAM_TARGET"
-            --gpu-backend native
-            --unixnu ../UniXNU
-            --uefi ../uefi-sheng
-          )
-          if [ "$USES_SEED" = true ] && [ "$INIT_DATA" = true ]; then
-            args+=(--init-data)
-          fi
-          scripts/package.sh "${args[@]}"
-
-      - uses: actions/cache/save@v4
-        if: always() && steps.refs.outputs.uses_seed == 'true' && steps.data-cache.outputs.cache-hit != 'true' && hashFiles(format('{0}/runtime/data.dbr', steps.refs.outputs.work_dir)) != ''
+          set -euo pipefail
+          umask 077
+          UNIXNU_UNIQUE_CHIP_ID="$(openssl rand -hex 4)"
+          UNIXNU_LAB_PASSWORD="$(openssl rand -hex 12)"
+          echo "::add-mask::$UNIXNU_LAB_PASSWORD"
+          echo "::add-mask::$UNIXNU_UNIQUE_CHIP_ID"
+          export UNIXNU_UNIQUE_CHIP_ID UNIXNU_LAB_PASSWORD
+          mkdir -p "$RUNNER_TEMP/output"
+          echo "$UNIXNU_LAB_PASSWORD" > "$RUNNER_TEMP/output/initial-password.txt"
+          echo "$UNIXNU_UNIQUE_CHIP_ID" > "$RUNNER_TEMP/output/installation-seed.txt"
+          scripts/package.sh --os macos --page-size 16k --ram 8gb --gpu-backend native --unixnu ../UniXNU --uefi ../uefi-sheng --init-data
+      - name: Verify output and protect the installation files
+        run: |
+          set -euo pipefail
+          umask 077
+          D="$RUNNER_TEMP/output"
+          W="UniXNU/out/sheng/macos-27.3-26C5035r/sheng_macos"
+          test -s "$W/boot/boot-8gb.img"
+          test -s "$W/runtime/data.dbr"
+          cp "$W/boot/boot-8gb.img" "$W/runtime/data.dbr" "$RUNNER_TEMP/layout.json" "$D/"
+          if [ -f "$W/package.manifest.json" ]; then cp "$W/package.manifest.json" "$D/"; fi
+          if [ -f "$W/runtime/inputs.json" ]; then cp "$W/runtime/inputs.json" "$D/"; fi
+          ( cd "$D"; shasum -a 256 ./* > SHA256SUMS )
+          tar -C "$D" -czf - . | age -r "$RECIPIENT" -o "$RUNNER_TEMP/sheng8.tar.gz.age"
+          shasum -a 256 "$RUNNER_TEMP/sheng8.tar.gz.age"
+      - name: Retain encrypted result for one day
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          path: |
-            ${{ steps.refs.outputs.work_dir }}/runtime/data.dbr
-            ${{ steps.refs.outputs.work_dir }}/runtime/inputs.json
-          key: ${{ steps.seed-key.outputs.key }}-${{ inputs.os }}-${{ steps.refs.outputs.effective_page }}-${{ steps.dualpatches.outputs.partition_gib }}gi-${{ steps.dualpatches.outputs.data_gib }}d
-
-      - name: installation seed backup
-        if: always() && steps.refs.outputs.uses_seed == 'true' && hashFiles(format('{0}/runtime/data.dbr', steps.refs.outputs.work_dir)) != ''
-        uses: actions/upload-artifact@v4
-        with:
-          name: installation-seed-${{ inputs.os }}-${{ steps.refs.outputs.effective_page }}
-          retention-days: 1
-          path: |
-            ${{ steps.refs.outputs.work_dir }}/runtime/data.dbr
-            ${{ steps.refs.outputs.work_dir }}/runtime/inputs.json
-
-      - name: images
-        uses: actions/upload-artifact@v4
-        with:
-          name: images-${{ inputs.os }}-${{ steps.refs.outputs.effective_page }}${{ inputs.ram == 'all' && '' || format('-{0}', inputs.ram) }}
+          name: sheng8
           retention-days: 1
           if-no-files-found: error
-          path: |
-            ${{ steps.refs.outputs.work_dir }}/boot/boot*.img
-            ${{ steps.refs.outputs.work_dir }}/payload/payload.img
-            ${{ steps.refs.outputs.work_dir }}/kernel/kernel.macho
-            ${{ steps.refs.outputs.work_dir }}/package.manifest.json
-
-      - name: build dual-boot boot images
-        id: dualboot
-        env:
-          WORK_DIR: ${{ steps.refs.outputs.work_dir }}
-          PATCH_REPORT: ${{ runner.temp }}/unixnu-patch.json
-        run: |
-          STOCK_BOOT="device/.cache/firmware/sheng/porting-inputs/boot.img"
-          if [ ! -f "$STOCK_BOOT" ]; then
-            STOCK_BOOT=$(find device/.cache/firmware -name boot.img -print -quit 2>/dev/null || true)
-          fi
-          [ -f "$STOCK_BOOT" ] || { echo "stock boot.img not found under device/.cache/firmware" >&2; exit 1; }
-          LLVM_BIN="$(brew --prefix llvm)/bin"
-          make -C . selector LLVM_BIN="$LLVM_BIN" AARCH64_CC="$LLVM_BIN/clang"
-          python3 tools/build_dualboot_images.py \
-            --boot-dir "$WORK_DIR/boot" \
-            --stock-boot "$STOCK_BOOT" \
-            --selector firmware/selector/build/selector.bin \
-            --output-dir dualboot-images \
-            --patch-report "$PATCH_REPORT"
-
-      - name: dual-boot images
-        uses: actions/upload-artifact@v4
-        with:
-          name: dualboot-images-${{ inputs.os }}-${{ steps.refs.outputs.effective_page }}${{ inputs.ram == 'all' && '' || format('-{0}', inputs.ram) }}
-          retention-days: 1
-          if-no-files-found: error
-          path: dualboot-images/
+          compression-level: 0
+          path: ${{ runner.temp }}/sheng8.tar.gz.age

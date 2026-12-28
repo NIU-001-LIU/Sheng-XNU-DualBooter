@@ -1,11 +1,22 @@
 name: Build sheng 8GB dual-boot components
 on:
   workflow_dispatch:
+    inputs:
+      host:
+        description: Standard macOS host
+        type: choice
+        required: true
+        default: macos-26
+        options:
+          - macos-26
+          - macos-15
+          - macos-26-intel
+          - macos-15-intel
 permissions:
   contents: read
 jobs:
   package:
-    runs-on: macos-26-intel
+    runs-on: ${{ inputs.host == 'macos-15' && 'macos-15' || inputs.host == 'macos-26-intel' && 'macos-26-intel' || inputs.host == 'macos-15-intel' && 'macos-15-intel' || 'macos-26' }}
     timeout-minutes: 240
     env:
       HOMEBREW_NO_AUTO_UPDATE: 1

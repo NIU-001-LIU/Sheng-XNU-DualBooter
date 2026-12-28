@@ -12,11 +12,12 @@ on:
           - macos-15
           - macos-26-intel
           - macos-15-intel
+          - xcode-27
 permissions:
   contents: read
 jobs:
   package:
-    runs-on: ${{ inputs.host == 'macos-15' && 'macos-15' || inputs.host == 'macos-26-intel' && 'macos-26-intel' || inputs.host == 'macos-15-intel' && 'macos-15-intel' || 'macos-26' }}
+    runs-on: ${{ inputs.host == 'macos-15' && 'macos-15' || inputs.host == 'macos-26-intel' && 'macos-26-intel' || inputs.host == 'macos-15-intel' && 'macos-15-intel' || inputs.host == 'xcode-27' && 'xcode-27' || 'macos-26' }}
     timeout-minutes: 240
     env:
       HOMEBREW_NO_AUTO_UPDATE: 1

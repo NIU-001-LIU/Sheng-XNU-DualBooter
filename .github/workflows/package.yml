@@ -1,4 +1,4 @@
-name: Build sheng 8GB dual-boot components
+name: Build sheng 8GB dual-boot components (v1.1.2)
 on:
   workflow_dispatch:
     inputs:
@@ -35,7 +35,7 @@ jobs:
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           repository: UniXNU/UniXNU-sheng
-          ref: 4cc1f37b9bced1ab70f0079b0ad212f45c7523c2
+          ref: d08f67e108e3a123ad42b42c308fbc417da20951
           path: device
           submodules: recursive
           persist-credentials: false
@@ -43,7 +43,7 @@ jobs:
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           repository: UniXNU/UniXNU
-          ref: e839161d2405ef2fcb4bea26ba72e6203aabc1bf
+          ref: 114d5fa7cfd0a8108a5c40e95dea0fd6c6aa1197
           path: UniXNU
           submodules: recursive
           persist-credentials: false
@@ -51,7 +51,7 @@ jobs:
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           repository: UniXNU/NativeMetal
-          ref: 6e484f522ef620d1fa93a58a32f3f27ea054b43e
+          ref: 2ff51c48d99817a3ae586108388e8a3af4cd219b
           path: NativeMetal
           submodules: false
           persist-credentials: false

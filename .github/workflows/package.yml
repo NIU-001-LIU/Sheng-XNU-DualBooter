@@ -64,6 +64,58 @@ jobs:
           submodules: false
           persist-credentials: false
 
+      - name: Validate dual-gauge readings and test the fallback
+        working-directory: device
+        run: |
+          set -euo pipefail
+          git apply --whitespace=nowarn - <<'PATCH'
+          --- a/package/ShengBattmgr.c
+          +++ b/package/ShengBattmgr.c
+          @@ -622,7 +622,14 @@
+               s->external_known = HAS(BmUsbOnline);
+               s->status_known = HAS(BmStatus);
+               s->external = HAS(BmUsbOnline) && V(BmUsbOnline) != 0;
+          -    const int gauges = HAS(BmGauge1Remaining) && HAS(BmGauge1Full) && HAS(BmGauge2Remaining) && HAS(BmGauge2Full);
+          +    /* Some firmware maps the board IDs to unrelated quantities. Reject impossible
+          +     * ratios, allowing small over-full readings. Fall back to the standard
+          +     * capacity and charge counter without changing charger control or limits. */
+          +    const int gauges = HAS(BmGauge1Remaining) && HAS(BmGauge1Full) && HAS(BmGauge2Remaining) && HAS(BmGauge2Full)
+          +        && (int32_t)V(BmGauge1Full) > 0 && (int32_t)V(BmGauge2Full) > 0
+          +        && (int32_t)V(BmGauge1Remaining) >= 0 && (int32_t)V(BmGauge2Remaining) >= 0
+          +        && (int64_t)V(BmGauge1Remaining) * 10 <= (int64_t)V(BmGauge1Full) * 11
+          +        && (int64_t)V(BmGauge2Remaining) * 10 <= (int64_t)V(BmGauge2Full) * 11;
+               const int64_t remaining = gauges ? (int64_t)(uint32_t)V(BmGauge1Remaining) + (uint32_t)V(BmGauge2Remaining) : 0;
+               const int64_t full = gauges ? (int64_t)(uint32_t)V(BmGauge1Full) + (uint32_t)V(BmGauge2Full) : 0;
+               int percent = full > 0 ? (int)((remaining * 100 + full / 2) / full) : HAS(BmCapacity) ? (V(BmCapacity) + 50) / 100 : 0;
+          --- a/package/tests/battmgr_host.c
+          +++ b/package/tests/battmgr_host.c
+          @@ -195,6 +195,23 @@
+               run_cycle(&b);
+               sheng_battmgr_snapshot(&b, &s);
+               CHECK(s.percent == 100);
+          +    /* Synthetic mismatched units. The standard capacity is in hundredths. */
+          +    board[0x8a] = 4000000; board[0x8b] = 98; board[0xa6] = 4100000; board[0xa7] = 97;
+          +    for (int pct = 0; pct <= 100; ++pct) {
+          +        battery[4] = pct * 100;
+          +        sheng_battmgr_refresh(&b, 0);
+          +        run_cycle(&b);
+          +        sheng_battmgr_snapshot(&b, &s);
+          +        CHECK(s.percent == pct && s.charge_known && s.critical == (pct <= 2) && s.warn == (pct <= 10));
+          +        CHECK(s.raw_mah == battery[15] / 1000);
+          +    }
+          +    battery[4] = 100;
+          +    board[0x8b] = 0;
+          +    sheng_battmgr_refresh(&b, 0);
+          +    run_cycle(&b);
+          +    sheng_battmgr_snapshot(&b, &s);
+          +    CHECK(s.percent == 1 && s.critical);
+          +    board[0x8a] = 5000; board[0x8b] = 5000; board[0xa6] = 4900; board[0xa7] = 4800;
+               board_answers = 0;
+               sheng_battmgr_refresh(&b, 0);
+               run_cycle(&b);
+          PATCH
+          cc -std=c11 -Wall -Wextra -Werror -O1 package/tests/battmgr_host.c package/ShengBattmgr.c -o "$RUNNER_TEMP/check-battery"
+          "$RUNNER_TEMP/check-battery"
       - name: Prepare only the separate unixnu storage target
         run: |
           set -euo pipefail

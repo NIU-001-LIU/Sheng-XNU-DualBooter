@@ -1,0 +1,39 @@
+--- a/drivers/ShengUfs/NativeUfs.cpp
++++ b/drivers/ShengUfs/NativeUfs.cpp
+@@ -2337,8 +2337,13 @@
+   else {
+     uint64_t partition = gStoreGeometry.last - gStoreGeometry.first + 1;
+     uint64_t imageBlocks = (gStoreGeometry.imageBytes + 4095) / 4096;
+-    if (reserveBlocks () < kLogReserveBlocks + kExportBlocks) reason = "reserve too small for the log";
+-    else if (partition - reserveBlocks () < imageBlocks + 1024) reason = "overlaps the root image";
++    const uint64_t reserve = reserveBlocks ();
++    // Keep every subtraction non-negative: the log/export window must fit in
++    // the partition and the reserve must leave the root image plus its guard.
++    if (reserve < kLogReserveBlocks + kExportBlocks) reason = "reserve too small for the log";
++    else if (reserve >= partition) reason = "reserve covers the partition";
++    else if (partition - reserve < imageBlocks + 1024) reason = "overlaps the root image";
++    else if (partition < kLogReserveBlocks + kExportBlocks) reason = "log window outside the partition";
+     else {
+       uint64_t first = gStoreGeometry.last + 1 - kLogReserveBlocks;
+       // One write window covers the export region and the log: [first - kExportBlocks, first + kLogReserveBlocks).
+--- a/drivers/ShengUfs/RootCommands.h
++++ b/drivers/ShengUfs/RootCommands.h
+@@ -339,7 +339,8 @@
+   const uint8_t *rsp = slot.ucd + kRspOffset;
+   *scsiStatus = (uint32_t (rsp[6]) << 8) | rsp[7];
+   gRootDiagnostic.scsi = *scsiStatus;
+-  gRootDiagnostic.residual = loadBe32 (rsp + 12);
++  const uint32_t residual = loadBe32 (rsp + 12);
++  gRootDiagnostic.residual = residual;  // diagnostics may be updated by another slot
+   unsigned length = (unsigned (rsp[10]) << 8) | rsp[11];
+   if (length) {
+     unsigned senseLength = (unsigned (rsp[32]) << 8) | rsp[33];
+@@ -350,7 +351,7 @@
+     else if (senseLength >= 4 && ((sense[0] & 0x7f) == 0x72 || (sense[0] & 0x7f) == 0x73))
+       gRootDiagnostic.sense = (uint32_t (sense[1] & 15) << 16) | (uint32_t (sense[2]) << 8) | sense[3];
+   }
+-  if (!*scsiStatus && ((rsp[1] & 0x60) || gRootDiagnostic.residual)) return hostProtocolError (6);
++  if (!*scsiStatus && ((rsp[1] & 0x60) || residual)) return hostProtocolError (6);
+   IOReturn result = *scsiStatus == 0 ? kIOReturnSuccess : kIOReturnNotReady;
+   gRootDiagnostic.result = static_cast<uint32_t> (result);
+   return result;

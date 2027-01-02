@@ -1,0 +1,91 @@
+diff --git a/iokit/Kernel/IOPMrootDomain.cpp b/iokit/Kernel/IOPMrootDomain.cpp
+--- a/iokit/Kernel/IOPMrootDomain.cpp
++++ b/iokit/Kernel/IOPMrootDomain.cpp
+@@ -1689,6 +1689,56 @@
+ //
+ //******************************************************************************
+ 
++#if defined(__arm64__) && defined(XNU_TARGET_OS_OSX) && XNU_TARGET_OS_OSX
++// sheng macOS boot display. The root domain lives for the whole boot.
++// A display assertion leaves the lid, explicit sleep and thermal controls alone.
++static IOPMDriverAssertionID shengBootDisplayID;
++static constexpr unsigned shengBootDisplaySeconds = 600;
++enum { shengBootComplete = 1, shengBootTimeout, shengBootShutdown };
++
++static void
++shengBootDisplayEnd(IOPMrootDomain *root, unsigned reason)
++{
++	// Boot completion can race the single deadline. Only the winner owns the ID.
++	IOPMDriverAssertionID token = __atomic_exchange_n(&shengBootDisplayID, 0, __ATOMIC_ACQ_REL);
++	if (token) {
++		IOReturn result = root->releasePMAssertion(token);
++		IOLog("sheng boot-display: end=%u release=0x%x\n", reason, (unsigned)result);
++	}
++}
++
++static void
++shengBootDisplayTimeout(thread_call_param_t owner, thread_call_param_t timer)
++{
++	shengBootDisplayEnd(static_cast<IOPMrootDomain *>(owner), shengBootTimeout);
++	thread_call_free(static_cast<thread_call_t>(timer));
++}
++
++static void
++shengBootDisplayStart(IOPMrootDomain *root)
++{
++	// Allocate first so failure can never leave an unbounded assertion.
++	thread_call_t timer = thread_call_allocate(shengBootDisplayTimeout, root);
++	if (!timer) {
++		IOLog("sheng boot-display: no timer\n");
++		return;
++	}
++	IOPMDriverAssertionID token = root->createPMAssertion(
++	    kIOPMDriverAssertionPreventDisplaySleepBit, kIOPMDriverAssertionLevelOn,
++	    root, "sheng macOS boot display");
++	if (!token) {
++		thread_call_free(timer);
++		IOLog("sheng boot-display: no assertion\n");
++		return;
++	}
++	__atomic_store_n(&shengBootDisplayID, token, __ATOMIC_RELEASE);
++	uint64_t deadline;
++	clock_interval_to_deadline(shengBootDisplaySeconds, kSecondScale, &deadline);
++	thread_call_enter1_delayed(timer, timer, deadline);
++	IOLog("sheng boot-display: requested %u s\n", shengBootDisplaySeconds);
++}
++#endif
++
+ #define kRootDomainSettingsCount           21
+ #define kRootDomainNoPublishSettingsCount  4
+ 
+@@ -1990,6 +2040,9 @@
+ 	IOHibernateSystemInit(this);
+ #endif
+ 
++#if defined(__arm64__) && defined(XNU_TARGET_OS_OSX) && XNU_TARGET_OS_OSX
++	shengBootDisplayStart(this);
++#endif
+ 	registerService();                  // let clients find us
+ 
+ 	return true;
+@@ -8501,6 +8554,10 @@
+ 		DLOG("power event %u args %p 0x%llx\n", event, OBFUSCATE(arg0), arg1);
+ 		if (systemBooting) {
+ 			systemBooting = false;
++#if defined(__arm64__) && defined(XNU_TARGET_OS_OSX) && XNU_TARGET_OS_OSX
++			IOLog("sheng boot-display: system boot complete\n");
++			shengBootDisplayEnd(this, shengBootComplete);
++#endif
+ 
+ 			if (PE_get_default("sleep-disabled", &gSleepDisabledFlag, sizeof(gSleepDisabledFlag))) {
+ 				DLOG("Setting gSleepDisabledFlag to %u from device tree\n", gSleepDisabledFlag);
+@@ -8557,6 +8614,9 @@
+ 			 *  termination, and through black screen kernel shutdown.
+ 			 */
+ 			systemShutdown = true;
++#if defined(__arm64__) && defined(XNU_TARGET_OS_OSX) && XNU_TARGET_OS_OSX
++			shengBootDisplayEnd(this, shengBootShutdown);
++#endif
+ 		} else {
+ 			/*
+ 			 *  A shutdown was initiated, but then the shutdown

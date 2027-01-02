@@ -1,0 +1,126 @@
+diff --git a/osfmk/console/video_console.c b/osfmk/console/video_console.c
+--- a/osfmk/console/video_console.c
++++ b/osfmk/console/video_console.c
+@@ -3194,6 +3194,102 @@
+ 	}
+ }
+ 
++#if defined(__arm64__) && defined(XNU_TARGET_OS_OSX)
++// sheng: show the meter's own progress in hundredths of a percent. The
++// kernel animator has 13 fractional bits. Userland supplies whole units.
++static unsigned
++sheng_meter_percent(unsigned value, unsigned count, int kernel)
++{
++	uint64_t ticks = (uint64_t)value << 13;
++	if (kernel && value < kProgressMeterEnd && (count >> 13) == value) {
++		ticks = count;
++	}
++	return (unsigned)((ticks * 10000) / ((uint64_t)kProgressMeterMax << 13));
++}
++
++// Called under vc_progress_lock. Use the console blitter for rotation and
++// color conversion. Keep a separate backing store for the label only.
++static void
++sheng_meter_label(int value)
++{
++	static const unsigned char font[12][7] = {
++		{14,17,19,21,25,17,14}, {4,12,4,4,4,4,14},
++		{14,17,1,2,4,8,31}, {30,1,1,14,1,1,30},
++		{2,6,10,18,31,2,2}, {31,16,16,30,1,1,30},
++		{14,16,16,30,17,17,14}, {31,1,2,4,8,8,8},
++		{14,17,17,14,17,17,14}, {14,17,17,15,1,1,14},
++		{0,0,0,0,0,6,6}, {25,26,2,4,8,11,19}
++	};
++	enum { cols = 41, rows = 7, maxpixels = cols * rows * 16 };
++	static unsigned char alpha[maxpixels];
++	static unsigned int saved[maxpixels];
++	static unsigned long base;
++	static unsigned int stride, depth, rot;
++	static int lx, ly, lw, lh, previous;
++	const unsigned r = vinfo.v_rotate & kDataRotate;
++	const int scale = vc_uiscale;
++	if (base && (base != vinfo.v_baseaddr || stride != vinfo.v_rowbytes ||
++	    depth != vinfo.v_depth || rot != r || lx + lw > (int)vinfo.v_width ||
++	    ly + lh > (int)vinfo.v_height)) {
++		base = 0;
++	}
++	if (value < 0) {
++		if (base) {
++			vc_blit_rect(lx, ly, 0, lw, lh, lw, lh, 0, lw, NULL, saved, kDataBack);
++			base = 0;
++		}
++		return;
++	}
++	if (value > kProgressMeterMax || !vinfo.v_baseaddr || scale < 1 || scale > 2 ||
++	    (vinfo.v_depth != 32 && vinfo.v_depth != 30) ||
++	    vinfo.v_width > 16384 || vinfo.v_height > 16384 ||
++	    vinfo.v_rowbytes < 4 * vinfo.v_width) {
++		return;
++	}
++	const int p = (int)sheng_meter_percent((unsigned)value, vc_progressmeter_count,
++	    vc_progressmeter_enable == kProgressMeterKernel);
++	const int z = scale * 2, w = cols * z, h = rows * z;
++	const int sw = (int)vinfo.v_width, sh = (int)vinfo.v_height;
++	const int dx = (kProgressBarWidth / 2 + 10) * scale;
++	const int dy = 34 * scale;
++	const int rw = (r & 1) ? h : w, rh = (r & 1) ? w : h;
++	int x, y;
++	switch (r) {
++	case kDataRotate90:  x = 6 * sw / 100 + dy - h / 2; y = sh / 2 + dx; break;
++	case kDataRotate180: x = sw / 2 - dx - w; y = 6 * sh / 100 + dy - h / 2; break;
++	case kDataRotate270: x = 94 * sw / 100 - dy - h / 2; y = sh / 2 - dx - w; break;
++	default: x = sw / 2 + dx; y = 94 * sh / 100 - dy - h / 2; break;
++	}
++	if (x < 0 || y < 0 || x + rw > sw || y + rh > sh ||
++	    (base && (previous == p || x != lx || y != ly || rw != lw || rh != lh))) {
++		return;
++	}
++	const unsigned digits[7] = { (unsigned)p / 10000, (unsigned)p / 1000 % 10,
++	    (unsigned)p / 100 % 10, 10, (unsigned)p / 10 % 10, (unsigned)p % 10, 11 };
++	const int first = (p >= 10000) ? 0 : (p >= 1000 ? 1 : 2);
++	memset(alpha, 255, (size_t)(w * h));
++	for (int i = first; i < 7; ++i) {
++		for (int row = 0; row < rows; ++row) {
++			for (int col = 0; col < 5; ++col) {
++				if (!(font[digits[i]][row] & (16 >> col))) {
++					continue;
++				}
++				for (int a = 0; a < z; ++a) {
++					int off = (row * z + a) * w + ((i - first) * 6 + col) * z;
++					memset(alpha + off, 0, (size_t)z);
++				}
++			}
++		}
++	}
++	vc_blit_rect(x, y, 0, rw, rh, w, h, w, rw, alpha, saved, kDataAlpha | r | (base ? 0 : kSave));
++	base = vinfo.v_baseaddr;
++	stride = vinfo.v_rowbytes;
++	depth = vinfo.v_depth;
++	rot = r;
++	lx = x; ly = y; lw = rw; lh = rh; previous = p;
++}
++#endif
++
+ extern void IORecordProgressBackbuffer(void * buffer, size_t size, uint32_t theme);
+ 
+ static void
+@@ -3228,6 +3324,9 @@
+ 			}
+ 			vc_progressmeter_enable = new_value;
+ 		} else if (vc_progressmeter_backbuffer) {
++#if defined(__arm64__) && defined(XNU_TARGET_OS_OSX)
++			sheng_meter_label(-1);
++#endif
+ 			if (kProgressMeterUser == vc_progressmeter_enable) {
+ 				vc_draw_progress_meter(kDataBack | flags, 0, (kProgressBarWidth * vc_uiscale), vc_progressmeter_drawn);
+ 			} else {
+@@ -3284,6 +3383,9 @@
+ 			vc_draw_progress_meter(flags, x3 - capRedraw, vc_progressmeter_drawn, x3);
+ 		}
+ 		vc_progressmeter_drawn = x3;
++#if defined(__arm64__) && defined(XNU_TARGET_OS_OSX)
++		sheng_meter_label(new_value);
++#endif
+ 	}
+ }
+ 
